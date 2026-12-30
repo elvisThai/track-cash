@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: make setup PYTHON=python
+
+      - name: Run the pipeline on generated sample data
+        run: make sample
+
+      - name: Run tests
+        run: make test
+
+      - name: Generate dbt docs
+        run: TRACK_CASH_DATA_DIR=build/sample .venv/bin/python -c "from pipeline.run import dbt; from pipeline.config import get_paths; dbt(get_paths(), 'docs', 'generate')"
