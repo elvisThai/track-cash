@@ -24,7 +24,8 @@ models:
       - name: category
         data_tests: [unique, not_null]
       - name: monthly_budget
-        data_tests: [not_null, non_negative]
+        description: NULL when the category has no limit set in Notion.
+        data_tests: [non_negative]
 
   - name: stg_app__events
     description: Upserts and deletes made in the web app, read directly from data/app/events.jsonl.

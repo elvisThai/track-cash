@@ -20,4 +20,5 @@ select
 from months m
 cross join {{ ref('stg_notion__budgets') }} b
 left join spent s on s.month = m.month and s.category = b.category
+where b.monthly_budget is not null
 order by m.month, b.category
