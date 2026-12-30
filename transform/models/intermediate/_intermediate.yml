@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: int_notion__transactions
+    description: All Notion income and expense rows with a deterministic transaction_id and a rejection_reason (NULL when the row is valid).
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["income", "expense"]
+
+  - name: int_app__latest_events
+    description: Latest web-app event per transaction.
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]

@@ -1,0 +1,21 @@
+name: track_cash
+version: "1.0.0"
+profile: track_cash
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+clean-targets: ["target", "logs"]
+
+# Everything is a view. The raw layer is small, and views let the marts pick up
+# web-app changes (an append-only JSONL log) the moment they are written,
+# without re-running dbt.
+models:
+  track_cash:
+    +materialized: view
+    staging:
+      +schema: staging
+    intermediate:
+      +schema: intermediate
+    marts:
+      +schema: marts

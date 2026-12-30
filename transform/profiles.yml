@@ -1,0 +1,7 @@
+track_cash:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('TRACK_CASH_WAREHOUSE') }}"
+      threads: 4

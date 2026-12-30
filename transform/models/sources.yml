@@ -1,0 +1,23 @@
+version: 2
+
+sources:
+  - name: notion
+    description: >
+      Raw Notion exports, loaded untransformed (all text) by pipeline/ingest.py.
+      Each export is a full snapshot; every load is kept, tagged with _batch_id.
+    schema: raw
+    tables:
+      - name: notion_expenses
+        description: Rows of the Notion "Expenses" database.
+        columns:
+          - name: _batch_id
+            data_tests: [not_null]
+      - name: notion_incomes
+        description: Rows of the Notion "Incomes" database.
+        columns:
+          - name: _batch_id
+            data_tests: [not_null]
+      - name: notion_budgets
+        description: Rows of the Notion "Budget" database (one per spending category).
+      - name: _ingest_log
+        description: One row per file loaded, with checksum, row count and load time.

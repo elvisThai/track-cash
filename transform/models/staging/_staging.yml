@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: stg_notion__expenses
+    description: Latest Notion expenses snapshot with money, dates and relations parsed. Unparseable values are NULL here and rejected downstream.
+    columns:
+      - name: source_row
+        description: Row number within the source file, for tracing a value back to the export.
+        data_tests: [not_null]
+      - name: amount
+        data_tests: [non_negative]
+
+  - name: stg_notion__incomes
+    description: Latest Notion incomes snapshot, parsed like expenses.
+    columns:
+      - name: source_row
+        data_tests: [not_null]
+      - name: amount
+        data_tests: [non_negative]
+
+  - name: stg_notion__budgets
+    description: Monthly budget per spending category.
+    columns:
+      - name: category
+        data_tests: [unique, not_null]
+      - name: monthly_budget
+        data_tests: [not_null, non_negative]
+
+  - name: stg_app__events
+    description: Upserts and deletes made in the web app, read directly from data/app/events.jsonl.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: op
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["upsert", "delete"]
+      - name: transaction_id
+        data_tests: [not_null]

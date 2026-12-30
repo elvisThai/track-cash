@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: fct_transactions
+    description: One row per current transaction (Notion + web app). What the dashboard reads.
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["income", "expense"]
+      - name: transaction_date
+        data_tests: [not_null]
+      - name: amount
+        data_tests: [not_null, non_negative]
+      - name: source
+        description: Where the transaction originated. Notion rows edited in the app keep source = notion and is_edited = true.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["notion", "app"]
+
+  - name: mart_monthly_summary
+    description: Monthly income, expenses, net and savings rate.
+    columns:
+      - name: month
+        data_tests: [unique, not_null]
+
+  - name: mart_budget_vs_actual
+    description: Budget utilisation per category per month.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: ["month", "category"]
+
+  - name: dq_rejected_rows
+    description: Source rows excluded from the marts and why. A warning (not an error) is raised when any exist.
+    data_tests:
+      - row_count_is_zero:
+          config:
+            severity: warn
