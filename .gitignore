@@ -1,4 +1,23 @@
+# Personal financial data: never commit
 data/
-node_modules/
-.DS_Store
+*.csv
+*.duckdb
+*.duckdb.wal
+*.jsonl
+transactions.json
+backup-*.json
+
+# Generated sample data (recreate with: make sample-data)
+sample_data/
+build/
+
+# Tooling
+.venv/
+__pycache__/
+.pytest_cache/
+transform/target/
+transform/logs/
+transform/dbt_packages/
+transform/.user.yml
 server.log
+.DS_Store

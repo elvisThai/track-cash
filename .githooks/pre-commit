@@ -1,0 +1,13 @@
+#!/bin/sh
+# Block commits that would include personal financial data.
+# Enabled with: git config core.hooksPath .githooks  (done by `make setup`)
+
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -Ei \
+  '(^|/)data/|\.csv$|\.duckdb(\.wal)?$|\.jsonl$|(^|/)transactions\.json$|(^|/)backup-.*\.json$|(^|/)sample_data/')
+
+if [ -n "$blocked" ]; then
+  echo "Commit blocked: these files may contain financial data and must not be committed:" >&2
+  echo "$blocked" | sed 's/^/  /' >&2
+  echo "Unstage them with: git restore --staged <file>" >&2
+  exit 1
+fi
