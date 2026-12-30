@@ -13,7 +13,6 @@
       <select id="currency" class="quiet" aria-label="Currency">
         <option>USD</option><option>CAD</option><option>EUR</option><option>GBP</option><option>AUD</option>
       </select>
-      <button id="importBtn" class="quiet">Import</button>
       <button id="exportBtn" class="quiet">Export</button>
       <button id="addBtn" class="primary">Add transaction</button>
     </nav>
@@ -51,6 +50,7 @@
       <div>
         <h2>Spending by category</h2>
         <table>
+          <thead><tr><th></th><th class="num">Spent</th><th class="num" id="categoryThird">Share</th></tr></thead>
           <tbody id="categoryBody"></tbody>
         </table>
       </div>
@@ -77,11 +77,13 @@
         <tbody id="txBody"></tbody>
       </table>
       <div id="empty" class="empty" hidden>
-        <p>No transactions yet.</p>
-        <button class="quiet underline" id="emptyImport">Import from Notion</button>
+        <p>No data yet.</p>
+        <p class="muted">Load your Notion export with <code>make pipeline FROM="path/to/export"</code>, then refresh.</p>
       </div>
     </section>
   </main>
+
+  <footer class="status" id="status"></footer>
 
   <div id="toast" class="toast" role="status" hidden></div>
 
@@ -108,41 +110,6 @@
         <button type="submit" class="primary">Save</button>
       </div>
     </form>
-  </dialog>
-
-  <!-- Import -->
-  <dialog id="importDialog" class="wide">
-    <div class="dialog-body">
-      <h2>Import from Notion</h2>
-      <ol class="steps">
-        <li>In Notion, open <b>•••</b> at the top right of the page and choose <b>Export</b>. Use <b>Markdown &amp; CSV</b> and <b>All views</b>, with subpages included.</li>
-        <li>Unzip the download. If there's a zip inside it, unzip that too.</li>
-        <li>Import the Expenses file, then the Income file. Use the files ending in <code>_all.csv</code>.</li>
-      </ol>
-      <input type="file" id="csvFile" accept=".csv,text/csv">
-      <div id="mappingArea" hidden>
-        <label class="field">Rows in this file are
-          <select id="mode">
-            <option value="expense">All expenses</option>
-            <option value="income">All income</option>
-            <option value="column">Mixed: a column says income or expense</option>
-            <option value="sign">Mixed: negative amounts are expenses</option>
-          </select>
-        </label>
-        <div class="mapping" id="mapping"></div>
-        <p id="importSummary" class="summary"></p>
-        <table>
-          <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Category</th><th class="num">Amount</th></tr></thead>
-          <tbody id="previewBody"></tbody>
-        </table>
-        <p id="importProblems" class="warn"></p>
-      </div>
-      <div class="dialog-actions">
-        <span class="spacer"></span>
-        <button type="button" class="secondary" data-close>Close</button>
-        <button type="button" class="primary" id="doImport" disabled>Import</button>
-      </div>
-    </div>
   </dialog>
 
   <script type="module" src="app.js"></script>

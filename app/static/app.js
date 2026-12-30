@@ -1,25 +1,48 @@
-import { parseCSV, guessMapping, toTransactions } from './importer.js';
-
 const $ = (id) => document.getElementById(id);
 let transactions = [];
+let budgets = [];
 let editingId = null;
 
 // ---------- API ----------
 async function api(path, options = {}) {
-  const res = await fetch('/api/transactions' + path, {
+  const res = await fetch('/api' + path, {
     headers: { 'Content-Type': 'application/json' },
     ...options,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Request failed');
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { notBuilt: data.not_built });
   return data;
 }
 
 async function refresh() {
-  transactions = await api('');
+  try {
+    [transactions, budgets] = await Promise.all([api('/transactions'), api('/budgets')]);
+  } catch (err) {
+    if (!err.notBuilt) throw err;
+    transactions = [];
+    budgets = [];
+  }
   buildPeriodOptions();
   render();
+  renderStatus();
+}
+
+async function renderStatus() {
+  try {
+    const s = await api('/status');
+    const loaded = s.last_loaded_at
+      ? new Date(s.last_loaded_at + 'Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+      : 'never';
+    const n = s.rejected_rows.length;
+    $('status').innerHTML = `Notion data loaded ${esc(loaded)}` +
+      (n ? ` · <button class="quiet underline" id="showRejected">${n} source row${n === 1 ? '' : 's'} rejected</button>` : '');
+    if (n) $('showRejected').onclick = () => alert(s.rejected_rows
+      .map((r) => `${r.type} row ${r.source_row}: ${r.rejection_reason} (date "${r.date_raw || ''}", amount "${r.amount_raw || ''}")`)
+      .join('\n'));
+  } catch {
+    $('status').textContent = 'Pipeline has not run yet';
+  }
 }
 
 // ---------- Formatting ----------
@@ -68,6 +91,17 @@ function periodRange() {
   return ['0000-01-01', '9999-12-31'];
 }
 
+// The selected period's month (YYYY-MM) when it covers exactly one month, else null.
+function singleMonth() {
+  const v = $('period').value;
+  const ym = (d) => d.toLocaleDateString('en-CA').slice(0, 7);
+  const now = new Date();
+  if (v === 'this-month') return ym(now);
+  if (v === 'last-month') return ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  if (v.startsWith('m:')) return v.slice(2);
+  return null;
+}
+
 // ---------- Render ----------
 function render() {
   $('customRange').hidden = $('period').value !== 'custom';
@@ -87,12 +121,21 @@ function render() {
   $('expenseCount').textContent = `${expense.length} transaction${expense.length === 1 ? '' : 's'}`;
   $('savingsRate').textContent = totalIn > 0 ? `${Math.round((net / totalIn) * 100)}% savings rate` : '';
 
-  // Categories (expenses)
+  // Categories (expenses). For a single month, compare against the Notion budgets.
   const byCat = {};
   for (const t of expense) byCat[t.category || 'Uncategorized'] = (byCat[t.category || 'Uncategorized'] || 0) + t.amount;
-  $('categoryBody').innerHTML = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) =>
-    `<tr><td>${esc(c)}</td><td class="num">${money(v)}</td><td class="num share">${totalOut ? Math.round((v / totalOut) * 100) : 0}%</td></tr>`
-  ).join('') || '<tr><td colspan="3" class="empty-row">No expenses in this period</td></tr>';
+  const month = singleMonth();
+  const budgetFor = Object.fromEntries(budgets.filter((b) => b.month === month).map((b) => [b.category, b.monthly_budget]));
+  if (month) for (const c of Object.keys(budgetFor)) byCat[c] ??= 0;
+  $('categoryThird').textContent = month ? 'Budget' : 'Share';
+  $('categoryBody').innerHTML = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => {
+    let third = `${totalOut ? Math.round((v / totalOut) * 100) : 0}%`;
+    if (month) {
+      const b = budgetFor[c];
+      third = b ? `<span class="${v > b ? 'neg' : ''}">${Math.round((v / b) * 100)}% of ${money(b)}</span>` : '–';
+    }
+    return `<tr><td>${esc(c)}</td><td class="num">${money(v)}</td><td class="num share">${third}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="empty-row">No expenses in this period</td></tr>';
 
   // Months
   const byMonth = {};
@@ -149,7 +192,7 @@ $('txForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = Object.fromEntries(new FormData(e.target));
   try {
-    await api(editingId ? '/' + editingId : '', { method: editingId ? 'PUT' : 'POST', body });
+    await api('/transactions' + (editingId ? '/' + editingId : ''), { method: editingId ? 'PUT' : 'POST', body });
     $('txDialog').close();
     toast(editingId ? 'Saved' : 'Transaction added');
     await refresh();
@@ -158,7 +201,7 @@ $('txForm').addEventListener('submit', async (e) => {
 
 $('deleteTx').addEventListener('click', async () => {
   if (!editingId || !confirm('Delete this transaction?')) return;
-  await api('/' + editingId, { method: 'DELETE' });
+  await api('/transactions/' + editingId, { method: 'DELETE' });
   $('txDialog').close();
   toast('Deleted');
   await refresh();
@@ -168,70 +211,6 @@ $('txBody').addEventListener('click', (e) => {
   const row = e.target.closest('tr[data-id]');
   if (row) openTx(transactions.find((t) => t.id === row.dataset.id));
 });
-
-// ---------- Import ----------
-let parsed = null, fileName = '';
-const FIELDS = [['date', 'Date', true], ['amount', 'Amount', true], ['description', 'Description', false], ['category', 'Category', false], ['type', 'Income/expense column', false], ['notes', 'Notes', false]];
-
-$('csvFile').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  fileName = file.name;
-  parsed = parseCSV(await file.text());
-  const guess = guessMapping(parsed.headers, fileName);
-  $('mode').value = guess.mode;
-  $('mapping').innerHTML = FIELDS.map(([key, label, req]) => `
-    <label>${label}${req ? ' *' : ''}
-      <select data-field="${key}">
-        <option value="">None</option>
-        ${parsed.headers.map((h) => `<option ${guess[key] === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}
-      </select>
-    </label>`).join('');
-  $('mappingArea').hidden = false;
-  preview();
-});
-
-function currentMapping() {
-  const m = { mode: $('mode').value };
-  document.querySelectorAll('#mapping select').forEach((s) => (m[s.dataset.field] = s.value));
-  return m;
-}
-
-function preview() {
-  if (!parsed) return;
-  const { transactions: tx, problems } = toTransactions(parsed, currentMapping());
-  const inc = tx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const exp = tx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  $('importSummary').innerHTML = `<b>${tx.length}</b> of ${parsed.rows.length} rows ready · Income <b>${money(inc)}</b> · Expenses <b>${money(exp)}</b>`;
-  $('previewBody').innerHTML = tx.slice(0, 8).map((t) =>
-    `<tr><td>${t.date}</td><td>${t.type}</td><td>${esc(t.description)}</td><td>${esc(t.category)}</td><td class="num">${money(t.amount)}</td></tr>`).join('');
-  $('importProblems').textContent = problems.length
-    ? `${problems.length} row(s) will be skipped, e.g. line ${problems[0].line}: ${problems[0].reason}. Check the Date and Amount columns above.`
-    : '';
-  $('doImport').disabled = tx.length === 0;
-  return tx;
-}
-
-$('mode').addEventListener('change', preview);
-$('mapping').addEventListener('change', preview);
-
-$('doImport').addEventListener('click', async () => {
-  const tx = preview();
-  try {
-    const { added, skipped } = await api('/import', { method: 'POST', body: { transactions: tx } });
-    toast(`Imported ${added} transaction${added === 1 ? '' : 's'}` + (skipped ? ` · ${skipped} already here` : ''));
-    resetImport();
-    $('importDialog').close();
-    await refresh();
-  } catch (err) { toast(err.message); }
-});
-
-function resetImport() {
-  parsed = null;
-  $('csvFile').value = '';
-  $('mappingArea').hidden = true;
-  $('doImport').disabled = true;
-}
 
 // ---------- Export ----------
 $('exportBtn').addEventListener('click', () => {
@@ -249,9 +228,6 @@ $('exportBtn').addEventListener('click', () => {
 
 // ---------- Wiring ----------
 $('addBtn').addEventListener('click', () => openTx());
-const openImport = () => { resetImport(); $('importDialog').showModal(); };
-$('importBtn').addEventListener('click', openImport);
-$('emptyImport').addEventListener('click', openImport);
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 ['period', 'from', 'to', 'typeFilter', 'categoryFilter'].forEach((id) => $(id).addEventListener('change', render));
 $('search').addEventListener('input', render);

@@ -162,3 +162,7 @@ dialog label input, dialog label select, dialog label textarea { color: var(--te
   .filters input { flex: 1; width: auto; }
   .tx td:nth-child(3), .tx th:nth-child(3) { display: none; }
 }
+
+/* ---------- Pipeline status ---------- */
+.status { max-width: 960px; margin: 0 auto; padding: 0 32px 40px; color: var(--faint); font-size: 12px; }
+.status button { font-size: 12px; padding: 0; color: var(--faint); }
